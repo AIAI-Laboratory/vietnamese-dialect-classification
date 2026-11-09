@@ -1,12 +1,18 @@
 """Main Command Line Interface for vietnamese-dialect-classification."""
 
 import argparse
+from pathlib import Path
 
 from vietnamese_dialect_classification.config.schema import ExperimentConfig
 from vietnamese_dialect_classification.data.dummy_audio import create_dummy_audio_subset
 from vietnamese_dialect_classification.data.hf_publisher import push_metadata_to_hub
 from vietnamese_dialect_classification.data.vimd_audio import download_and_extract_vimd_audio
 from vietnamese_dialect_classification.data.vimd_metadata import download_all_vimd_metadata
+from vietnamese_dialect_classification.models.model_card import (
+    DEFAULT_GITHUB_URL,
+    DEFAULT_TARGET_REPO,
+    generate_and_save_model_card,
+)
 from vietnamese_dialect_classification.training.trainer import train_dialect_model
 from vietnamese_dialect_classification.utils.env import setup_logging
 
@@ -77,6 +83,23 @@ def train_cmd(args: argparse.Namespace) -> None:
     setup_logging()
     config = ExperimentConfig.from_yaml(args.config)
     train_dialect_model(config)
+
+
+def generate_card_cmd(args: argparse.Namespace) -> None:
+    """Generate dynamic Hugging Face Model Card README.
+
+    Args:
+        args: Parsed CLI arguments.
+    """
+    setup_logging()
+    config = ExperimentConfig.from_yaml(args.config) if Path(args.config).exists() else None
+    readme_path = generate_and_save_model_card(
+        output_dir=args.output_dir,
+        config=config,
+        repo_id=args.repo_id,
+        github_url=args.github_url,
+    )
+    print(f"Model Card generated successfully at: {readme_path}")
 
 
 def main() -> None:
@@ -199,6 +222,36 @@ def main() -> None:
         help="Path to YAML training configuration file",
     )
     train_parser.set_defaults(func=train_cmd)
+
+    # Subcommand: generate-card
+    card_parser = subparsers.add_parser(
+        "generate-card", help="Generate dynamic Hugging Face Model Card README"
+    )
+    card_parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="outputs/zipformer_dialect",
+        help="Directory containing model checkpoints and metrics",
+    )
+    card_parser.add_argument(
+        "--config",
+        type=str,
+        default="configs/default_train.yaml",
+        help="Path to YAML training configuration file",
+    )
+    card_parser.add_argument(
+        "--repo-id",
+        type=str,
+        default=DEFAULT_TARGET_REPO,
+        help="Target Hugging Face repository ID",
+    )
+    card_parser.add_argument(
+        "--github-url",
+        type=str,
+        default=DEFAULT_GITHUB_URL,
+        help="GitHub repository reference URL",
+    )
+    card_parser.set_defaults(func=generate_card_cmd)
 
     parsed_args = parser.parse_args()
     parsed_args.func(parsed_args)
