@@ -1,0 +1,83 @@
+{
+  "North": {
+    "id": 0,
+    "name_vi": "Bắc",
+    "provinces": [
+      "BacGiang",
+      "BacKan",
+      "BacNinh",
+      "CaoBang",
+      "DienBien",
+      "HaGiang",
+      "HaNam",
+      "HaNoi",
+      "HaiDuong",
+      "HaiPhong",
+      "HoaBinh",
+      "HungYen",
+      "LaiChau",
+      "LangSon",
+      "LaoCai",
+      "NamDinh",
+      "NinhBinh",
+      "PhuTho",
+      "QuangNinh",
+      "SonLa",
+      "ThaiBinh",
+      "ThaiNguyen",
+      "TuyenQuang",
+      "VinhPhuc",
+      "YenBai"
+    ]
+  },
+  "Central": {
+    "id": 1,
+    "name_vi": "Trung",
+    "provinces": [
+      "BinhDinh",
+      "BinhThuan",
+      "DaNang",
+      "DakLak",
+      "DakNong",
+      "GiaLai",
+      "HaTinh",
+      "KhanhHoa",
+      "KonTum",
+      "LamDong",
+      "NgheAn",
+      "NinhThuan",
+      "PhuYen",
+      "QuangBinh",
+      "QuangNam",
+      "QuangNgai",
+      "QuangTri",
+      "ThanhHoa",
+      "ThuaThienHue"
+    ]
+  },
+  "South": {
+    "id": 2,
+    "name_vi": "Nam",
+    "provinces": [
+      "AnGiang",
+      "BaRiaVungTau",
+      "BacLieu",
+      "BenTre",
+      "BinhDuong",
+      "BinhPhuoc",
+      "CaMau",
+      "CanTho",
+      "DongNai",
+      "DongThap",
+      "HauGiang",
+      "HoChiMinh",
+      "KienGiang",
+      "LongAn",
+      "SocTrang",
+      "TayNinh",
+      "TienGiang",
+      "TraVinh",
+      "VinhLong"
+    ]
+  }
+}

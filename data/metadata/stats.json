@@ -1,0 +1,42 @@
+{
+  "source_repo": "nguyendv02/ViMD_Dataset",
+  "splits": {
+    "train": {
+      "total_samples": 15023,
+      "num_provinces": 63,
+      "num_speakers": 10291,
+      "region_counts": {
+        "North": 5913,
+        "Central": 4705,
+        "South": 4405
+      }
+    },
+    "val": {
+      "total_samples": 1900,
+      "num_provinces": 63,
+      "num_speakers": 1320,
+      "region_counts": {
+        "North": 752,
+        "Central": 602,
+        "South": 546
+      }
+    },
+    "test": {
+      "total_samples": 2026,
+      "num_provinces": 63,
+      "num_speakers": 1344,
+      "region_counts": {
+        "North": 783,
+        "Central": 623,
+        "South": 620
+      }
+    }
+  },
+  "regions_distribution": {
+    "North": 7448,
+    "Central": 5930,
+    "South": 5571
+  },
+  "total_samples": 18949,
+  "provinces_count": 63
+}

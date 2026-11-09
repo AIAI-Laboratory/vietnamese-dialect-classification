@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data and training outputs
+/data/metadata/*.parquet
+/data/dummy_audio/*.wav
+/outputs/
+/checkpoints/
