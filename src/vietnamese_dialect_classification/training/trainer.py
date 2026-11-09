@@ -1,8 +1,13 @@
 """Training loop and Hugging Face Trainer integration."""
 
+import json
 import logging
+import re
 from pathlib import Path
+from typing import Any
 
+import torch
+import torch.nn as nn
 from transformers import Trainer, TrainingArguments
 
 from vietnamese_dialect_classification.config.schema import ExperimentConfig
@@ -12,22 +17,63 @@ from vietnamese_dialect_classification.data.dataset import (
 )
 from vietnamese_dialect_classification.models.classifier import build_model_and_extractor
 from vietnamese_dialect_classification.training.metrics import compute_dialect_metrics
+from vietnamese_dialect_classification.utils.env import load_env_vars
 
 logger = logging.getLogger(__name__)
 
+_NO_DECAY_PATTERNS = (
+    re.compile(r"bias"),
+    re.compile(r"layernorm"),
+    re.compile(r"rmsnorm"),
+    re.compile(r"norm"),
+)
 
-def train_dialect_model(config: ExperimentConfig) -> None:
-    """Execute model training and validation pipeline.
+
+class DialectTrainer(Trainer):
+    """Custom Hugging Face Trainer compatible with TorchScript ScriptModule encoders."""
+
+    def get_decay_parameter_names(self, model: nn.Module) -> list[str]:
+        """Return parameter names eligible for weight decay.
+
+        Overrides `Trainer.get_decay_parameter_names` because TorchScript
+        `RecursiveScriptModule._parameters` does not support Python key iteration
+        used by `transformers.trainer_pt_utils.get_parameter_names`.
+
+        Args:
+            model: PyTorch module being optimized.
+
+        Returns:
+            List of parameter names to apply weight decay to.
+        """
+        decay_names: list[str] = []
+        for name, _ in model.named_parameters():
+            lowered = name.lower()
+            if not any(pattern.search(lowered) for pattern in _NO_DECAY_PATTERNS):
+                decay_names.append(name)
+        return decay_names
+
+
+def train_dialect_model(config: ExperimentConfig) -> dict[str, Any]:
+    """Execute model training and validation/test evaluation pipeline.
 
     Args:
         config: Master experiment configuration with data, model, and training params.
 
+    Returns:
+        Dictionary containing validation (and optional test) evaluation metrics.
+
     Raises:
         FileNotFoundError: If metadata parquet files are missing.
     """
+    load_env_vars()
+
+    if torch.get_num_threads() > 8:
+        torch.set_num_threads(4)
+
     metadata_dir = Path(config.data.metadata_dir)
     train_parquet = metadata_dir / "train.parquet"
     val_parquet = metadata_dir / "val.parquet"
+    test_parquet = metadata_dir / "test.parquet"
 
     if not train_parquet.exists() or not val_parquet.exists():
         raise FileNotFoundError(
@@ -68,7 +114,7 @@ def train_dialect_model(config: ExperimentConfig) -> None:
         per_device_train_batch_size=config.training.per_device_train_batch_size,
         per_device_eval_batch_size=config.training.per_device_eval_batch_size,
         num_train_epochs=config.training.num_train_epochs,
-        warmup_ratio=config.training.warmup_ratio,
+        warmup_steps=config.training.warmup_ratio,
         weight_decay=config.training.weight_decay,
         logging_steps=config.training.logging_steps,
         eval_strategy=config.training.eval_strategy,
@@ -78,11 +124,13 @@ def train_dialect_model(config: ExperimentConfig) -> None:
         metric_for_best_model=config.training.metric_for_best_model,
         greater_is_better=config.training.greater_is_better,
         fp16=config.training.fp16,
+        dataloader_num_workers=config.training.dataloader_num_workers,
+        remove_unused_columns=False,
         seed=config.training.seed,
         report_to="none",
     )
 
-    trainer = Trainer(
+    trainer = DialectTrainer(
         model=model,
         args=training_args,
         train_dataset=train_dataset,
@@ -96,9 +144,30 @@ def train_dialect_model(config: ExperimentConfig) -> None:
     trainer.train()
 
     logger.info("Evaluating on validation set...")
-    eval_results = trainer.evaluate()
-    logger.info("Validation results: %s", eval_results)
+    eval_results: dict[str, Any] = {"val": trainer.evaluate()}
+    logger.info("Validation results: %s", eval_results["val"])
 
-    logger.info("Saving final model and feature extractor to %s...", config.training.output_dir)
-    trainer.save_model(config.training.output_dir)
-    feature_extractor.save_pretrained(config.training.output_dir)
+    if test_parquet.exists():
+        logger.info("Evaluating on test set...")
+        test_dataset = VietnameseDialectAudioDataset(
+            data=test_parquet,
+            audio_dir=config.data.audio_dir,
+            sampling_rate=config.data.sampling_rate,
+            max_duration_seconds=config.data.max_duration_seconds,
+            use_dummy_audio=config.data.use_dummy_audio,
+        )
+        test_metrics = trainer.evaluate(eval_dataset=test_dataset, metric_key_prefix="test")
+        eval_results["test"] = test_metrics
+        logger.info("Test results: %s", test_metrics)
+
+    out_dir = Path(config.training.output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("Saving final model and feature extractor to %s...", out_dir)
+    trainer.save_model(str(out_dir))
+    feature_extractor.save_pretrained(out_dir)
+
+    metrics_file = out_dir / "eval_results.json"
+    with open(metrics_file, "w", encoding="utf-8") as f:
+        json.dump(eval_results, f, indent=2)
+
+    return eval_results

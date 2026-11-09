@@ -1,5 +1,6 @@
 """Unit tests for dummy audio generation, dataset loading, and metrics."""
 
+import io
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,6 +13,7 @@ from vietnamese_dialect_classification.data.dummy_audio import (
     create_dummy_audio_subset,
     generate_dummy_wav,
 )
+from vietnamese_dialect_classification.data.vimd_audio import extract_audio_bytes_to_wav
 from vietnamese_dialect_classification.training.metrics import compute_dialect_metrics
 
 
@@ -25,6 +27,27 @@ def test_generate_dummy_wav(tmp_path: Path) -> None:
     assert sr == 16000
     assert len(data) == 8000
     assert np.max(np.abs(data)) > 0.0
+
+
+def test_extract_audio_bytes_to_wav(tmp_path: Path) -> None:
+    """Verify conversion of 44.1kHz stereo WAV bytes to 16kHz mono PCM_16 WAV file."""
+    src_sr = 44100
+    t = np.linspace(0.0, 0.5, src_sr // 2, endpoint=False)
+    stereo = np.stack([np.sin(2 * np.pi * 440.0 * t), np.cos(2 * np.pi * 440.0 * t)], axis=1)
+
+    buf = io.BytesIO()
+    sf.write(buf, stereo, src_sr, format="WAV", subtype="PCM_16")
+    raw_bytes = buf.getvalue()
+
+    dest = tmp_path / "extracted_16k.wav"
+    out = extract_audio_bytes_to_wav(raw_bytes, dest, target_sr=16000)
+
+    assert out.exists()
+    info = sf.info(out)
+    assert info.samplerate == 16000
+    assert info.channels == 1
+    assert info.subtype == "PCM_16"
+    assert info.frames == 8000
 
 
 def test_create_dummy_audio_subset(tmp_path: Path) -> None:

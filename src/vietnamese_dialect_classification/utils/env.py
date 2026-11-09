@@ -18,6 +18,8 @@ def setup_logging(level: int = logging.INFO) -> None:
         format="%(asctime)s | %(levelname)-8s | %(name)s:%(lineno)d - %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 def load_env_vars() -> None:

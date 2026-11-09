@@ -32,13 +32,23 @@ class ModelConfig:
 
     Attributes:
         pretrained_model_name_or_path: Hugging Face model identifier or checkpoint path.
+        model_type: Architecture family ('auto', 'zipformer', or 'huggingface').
+        checkpoint_filename: Checkpoint file name for Zipformer models (e.g. 'jit_script.pt').
         num_labels: Number of output dialect classes (3 for North, Central, South).
-        freeze_feature_encoder: Whether to freeze the feature encoder during fine-tuning.
+        freeze_feature_encoder: Whether to freeze the encoder during fine-tuning.
+        num_mel_bins: Number of Kaldi Mel-filterbank bins for Zipformer input.
+        classifier_dropout: Dropout probability before the classification head.
+        pooling_mode: Temporal pooling strategy for Zipformer ('mean' or 'mean_std').
     """
 
-    pretrained_model_name_or_path: str = "facebook/wav2vec2-base"
+    pretrained_model_name_or_path: str = "hynt/Zipformer-30M-RNNT-6000h"
+    model_type: str = "auto"
+    checkpoint_filename: str = "jit_script.pt"
     num_labels: int = 3
-    freeze_feature_encoder: bool = True
+    freeze_feature_encoder: bool = False
+    num_mel_bins: int = 80
+    classifier_dropout: float = 0.1
+    pooling_mode: str = "mean"
 
 
 @dataclass
@@ -61,6 +71,7 @@ class TrainConfig:
         metric_for_best_model: Metric name used to identify the best checkpoint.
         greater_is_better: Whether higher metric value corresponds to better performance.
         fp16: Whether to use FP16 half precision training.
+        dataloader_num_workers: Number of subprocesses to use for data loading.
         seed: Random seed for reproducibility.
     """
 
@@ -79,6 +90,7 @@ class TrainConfig:
     metric_for_best_model: str = "eval_macro_f1"
     greater_is_better: bool = True
     fp16: bool = False
+    dataloader_num_workers: int = 4
     seed: int = 42
 
 

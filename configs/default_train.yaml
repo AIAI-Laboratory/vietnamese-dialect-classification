@@ -1,18 +1,23 @@
 data:
   metadata_dir: "data/metadata"
-  audio_dir: "data/dummy_audio"
+  audio_dir: "data/raw_audio"
   sampling_rate: 16000
   max_duration_seconds: 10.0
   use_dummy_audio: false
 
 model:
-  pretrained_model_name_or_path: "facebook/wav2vec2-base"
+  pretrained_model_name_or_path: "hynt/Zipformer-30M-RNNT-6000h"
+  model_type: "zipformer"
+  checkpoint_filename: "jit_script.pt"
   num_labels: 3
-  freeze_feature_encoder: true
+  freeze_feature_encoder: false
+  num_mel_bins: 80
+  classifier_dropout: 0.1
+  pooling_mode: "mean"
 
 training:
-  output_dir: "outputs/wav2vec2_dialect"
-  learning_rate: 3.0e-5
+  output_dir: "outputs/zipformer_dialect"
+  learning_rate: 1.0e-4
   per_device_train_batch_size: 8
   per_device_eval_batch_size: 8
   num_train_epochs: 5
@@ -27,4 +32,3 @@ training:
   greater_is_better: true
   fp16: false
   seed: 42
-

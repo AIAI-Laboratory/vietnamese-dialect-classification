@@ -1,0 +1,15 @@
+{
+  "source_repo": "nguyendv02/ViMD_Dataset",
+  "output_dir": "data/raw_audio",
+  "target_sampling_rate": 16000,
+  "channels": 1,
+  "subtype": "PCM_16",
+  "total_shards": 130,
+  "total_wav_files": 18949,
+  "newly_extracted_by_split": {
+    "train": 15023,
+    "val": 1900,
+    "test": 2026
+  },
+  "elapsed_seconds": 254.38
+}

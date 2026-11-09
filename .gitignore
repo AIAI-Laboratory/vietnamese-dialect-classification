@@ -222,5 +222,7 @@ __marimo__/
 # Project data and training outputs
 /data/metadata/*.parquet
 /data/dummy_audio/*.wav
+/data/raw_audio/*.wav
+/data/raw_audio/.completed_shards.txt
 /outputs/
 /checkpoints/

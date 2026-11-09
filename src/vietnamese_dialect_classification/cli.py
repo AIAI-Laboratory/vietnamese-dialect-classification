@@ -5,6 +5,7 @@ import argparse
 from vietnamese_dialect_classification.config.schema import ExperimentConfig
 from vietnamese_dialect_classification.data.dummy_audio import create_dummy_audio_subset
 from vietnamese_dialect_classification.data.hf_publisher import push_metadata_to_hub
+from vietnamese_dialect_classification.data.vimd_audio import download_and_extract_vimd_audio
 from vietnamese_dialect_classification.data.vimd_metadata import download_all_vimd_metadata
 from vietnamese_dialect_classification.training.trainer import train_dialect_model
 from vietnamese_dialect_classification.utils.env import setup_logging
@@ -44,6 +45,27 @@ def prepare_metadata_cmd(args: argparse.Namespace) -> None:
             private=not args.public,
         )
         print(f"Metadata published successfully: {repo_url}")
+
+
+def download_audio_cmd(args: argparse.Namespace) -> None:
+    """Download and extract raw ViMD audio clips to local WAV directory.
+
+    Args:
+        args: Parsed CLI arguments.
+    """
+    setup_logging()
+    splits = args.splits if getattr(args, "splits", None) else None
+    stats = download_and_extract_vimd_audio(
+        output_dir=args.output_dir,
+        source_repo=args.source_repo,
+        splits=splits,
+        target_sr=args.sampling_rate,
+        max_workers=args.max_workers,
+        skip_existing=not args.force_download,
+    )
+    print(
+        f"Audio extraction complete: {stats['total_wav_files']} WAV files in {stats['output_dir']}"
+    )
 
 
 def train_cmd(args: argparse.Namespace) -> None:
@@ -125,6 +147,48 @@ def main() -> None:
         help="Publish to Hugging Face as public repo instead of private",
     )
     prep_parser.set_defaults(func=prepare_metadata_cmd)
+
+    # Subcommand: download-audio
+    audio_parser = subparsers.add_parser(
+        "download-audio", help="Download and extract raw ViMD audio clips as 16kHz Mono WAV"
+    )
+    audio_parser.add_argument(
+        "--source-repo",
+        type=str,
+        default="nguyendv02/ViMD_Dataset",
+        help="Source dataset repo on Hugging Face",
+    )
+    audio_parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="data/raw_audio",
+        help="Directory to save extracted .wav files",
+    )
+    audio_parser.add_argument(
+        "--splits",
+        nargs="+",
+        choices=["train", "val", "test"],
+        default=None,
+        help="Optional subset of splits to download (default: all splits)",
+    )
+    audio_parser.add_argument(
+        "--sampling-rate",
+        type=int,
+        default=16000,
+        help="Target audio sampling rate in Hz (default: 16000)",
+    )
+    audio_parser.add_argument(
+        "--max-workers",
+        type=int,
+        default=8,
+        help="Number of concurrent workers for shard downloading and extraction",
+    )
+    audio_parser.add_argument(
+        "--force-download",
+        action="store_true",
+        help="Force re-downloading and re-extracting even if WAV files exist",
+    )
+    audio_parser.set_defaults(func=download_audio_cmd)
 
     # Subcommand: train
     train_parser = subparsers.add_parser("train", help="Train dialect classification model")
