@@ -125,4 +125,3 @@ class ExperimentConfig:
             model=ModelConfig(**model_kwargs),
             training=TrainConfig(**training_kwargs),
         )
-

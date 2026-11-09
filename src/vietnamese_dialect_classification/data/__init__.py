@@ -37,4 +37,3 @@ __all__ = [
     "push_metadata_to_hub",
     "strip_accents",
 ]
-

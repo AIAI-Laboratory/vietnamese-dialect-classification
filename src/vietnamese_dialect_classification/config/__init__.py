@@ -8,4 +8,3 @@ from vietnamese_dialect_classification.config.schema import (
 )
 
 __all__ = ["DataConfig", "ExperimentConfig", "ModelConfig", "TrainConfig"]
-

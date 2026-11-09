@@ -36,4 +36,3 @@ def get_hf_token() -> str | None:
     """
     load_env_vars()
     return os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN")
-

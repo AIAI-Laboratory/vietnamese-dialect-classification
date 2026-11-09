@@ -7,4 +7,3 @@ from vietnamese_dialect_classification.models.classifier import (
 )
 
 __all__ = ["ID2LABEL", "LABEL2ID", "build_model_and_extractor"]
-

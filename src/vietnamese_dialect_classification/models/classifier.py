@@ -49,4 +49,3 @@ def build_model_and_extractor(
         model.freeze_feature_encoder()
 
     return model, feature_extractor
-

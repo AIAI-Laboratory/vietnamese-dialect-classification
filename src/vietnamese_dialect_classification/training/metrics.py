@@ -36,4 +36,3 @@ def compute_dialect_metrics(eval_pred: Any) -> dict[str, float]:
         metrics[f"f1_{name}"] = float(val)
 
     return metrics
-
