@@ -57,12 +57,14 @@ class TrainConfig:
 
     Attributes:
         output_dir: Directory to save checkpoints and final model artifacts.
-        learning_rate: Peak learning rate for AdamW optimizer.
+        learning_rate: Peak learning rate for classification head (or full model).
+        encoder_learning_rate: Optional lower learning rate for pretrained encoder backbone.
         per_device_train_batch_size: Batch size per device during training.
         per_device_eval_batch_size: Batch size per device during evaluation.
         num_train_epochs: Number of total training epochs.
         warmup_ratio: Ratio of total steps for learning rate warmup.
         weight_decay: Weight decay coefficient.
+        max_grad_norm: Maximum gradient norm for gradient clipping.
         logging_steps: Frequency of logging training metrics.
         eval_strategy: Evaluation strategy ('epoch' or 'steps').
         save_strategy: Checkpoint save strategy ('epoch' or 'steps').
@@ -77,11 +79,13 @@ class TrainConfig:
 
     output_dir: str = "outputs/wav2vec2_dialect"
     learning_rate: float = 3e-5
+    encoder_learning_rate: float | None = None
     per_device_train_batch_size: int = 8
     per_device_eval_batch_size: int = 8
     num_train_epochs: int = 5
     warmup_ratio: float = 0.1
     weight_decay: float = 0.01
+    max_grad_norm: float = 1.0
     logging_steps: int = 10
     eval_strategy: str = "epoch"
     save_strategy: str = "epoch"

@@ -25,7 +25,10 @@ from vietnamese_dialect_classification.models.zipformer import (
     ZipformerForAudioClassification,
     masked_mean_pooling,
 )
-from vietnamese_dialect_classification.training.trainer import train_dialect_model
+from vietnamese_dialect_classification.training.trainer import (
+    SafeAdamW,
+    train_dialect_model,
+)
 
 
 class DummyScriptableEncoder(nn.Module):
@@ -207,3 +210,18 @@ def test_train_dialect_model_with_torchscript_zipformer(tmp_path: Path) -> None:
     assert (out_dir / "model.safetensors").exists()
     assert (out_dir / "preprocessor_config.json").exists()
     assert (out_dir / "eval_results.json").exists()
+
+
+def test_safe_adamw_skips_nan_gradients() -> None:
+    """Verify SafeAdamW preserves finite weights if a batch produces NaN/Inf gradients."""
+    layer = nn.Linear(4, 2)
+    orig_weight = layer.weight.detach().clone()
+    opt = SafeAdamW(layer.parameters(), lr=1e-2)
+
+    # Inject NaN gradient
+    layer.weight.grad = torch.full_like(layer.weight, float("nan"))
+    layer.bias.grad = torch.ones_like(layer.bias)
+    opt.step()
+
+    assert torch.allclose(layer.weight, orig_weight)
+    assert layer.weight.grad is None

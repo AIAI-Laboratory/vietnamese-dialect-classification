@@ -382,10 +382,25 @@ class ZipformerForAudioClassification(nn.Module):
         for param in self.encoder.parameters():
             param.requires_grad = False
 
-    def unfreeze_feature_encoder(self) -> None:
-        """Unfreeze all parameters in the pretrained Zipformer encoder."""
-        for param in self.encoder.parameters():
-            param.requires_grad = True
+    def unfreeze_feature_encoder(self, freeze_structural_scales: bool = True) -> None:
+        """Unfreeze pretrained Zipformer encoder parameters for fine-tuning.
+
+        When `freeze_structural_scales` is True, exported Icefall structural scale
+        parameters (`bypass_scale`, `BiasNorm` `.norm.` / `out_norm.`) remain frozen
+        because TorchScript export strips Icefall's `Balancer`/`Whiten` regularizers
+        and `bypass_scale` range clamping, which otherwise causes exponential
+        activation blowup under standard AdamW updates.
+
+        Args:
+            freeze_structural_scales: Keep `bypass_scale` and `BiasNorm` parameters frozen.
+        """
+        for name, param in self.encoder.named_parameters():
+            if freeze_structural_scales and (
+                "bypass_scale" in name or ".norm." in name or "out_norm." in name
+            ):
+                param.requires_grad = False
+            else:
+                param.requires_grad = True
 
     def _pool_frames(self, encoder_out: Tensor, encoder_out_lens: Tensor) -> Tensor:
         """Pool frame-level representations into an utterance-level vector.

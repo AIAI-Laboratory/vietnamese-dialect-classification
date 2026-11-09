@@ -3,6 +3,7 @@
 import json
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from vietnamese_dialect_classification.data.dataset import (
     VietnameseDialectAudioDataset,
 )
 from vietnamese_dialect_classification.models.classifier import build_model_and_extractor
+from vietnamese_dialect_classification.models.zipformer import ZipformerForAudioClassification
 from vietnamese_dialect_classification.training.metrics import compute_dialect_metrics
 from vietnamese_dialect_classification.utils.env import load_env_vars
 
@@ -29,8 +31,48 @@ _NO_DECAY_PATTERNS = (
 )
 
 
+class SafeAdamW(torch.optim.AdamW):
+    """AdamW subclass that skips optimizer steps if any gradient contains NaN or Inf."""
+
+    @torch.no_grad()
+    def step(self, closure: Callable[[], float] | None = None) -> float | None:  # type: ignore[override]
+        """Perform a single optimization step if all gradients are finite.
+
+        Args:
+            closure: Optional closure that reevaluates the model and returns the loss.
+
+        Returns:
+            Optional loss value from closure, or None if step was skipped.
+        """
+        for group in self.param_groups:
+            for param in group["params"]:
+                if param.grad is not None and not torch.isfinite(param.grad).all():
+                    logger.warning(
+                        "Non-finite gradient (NaN/Inf) detected; skipping optimizer step."
+                    )
+                    self.zero_grad(set_to_none=True)
+                    return None
+        return super().step(closure=closure)
+
+
 class DialectTrainer(Trainer):
-    """Custom Hugging Face Trainer compatible with TorchScript ScriptModule encoders."""
+    """Custom Hugging Face Trainer supporting TorchScript encoders and differential LRs."""
+
+    def __init__(
+        self,
+        *args: Any,
+        encoder_learning_rate: float | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Initialize DialectTrainer.
+
+        Args:
+            *args: Positional arguments forwarded to `Trainer`.
+            encoder_learning_rate: Optional distinct learning rate for `encoder.*` weights.
+            **kwargs: Keyword arguments forwarded to `Trainer`.
+        """
+        super().__init__(*args, **kwargs)
+        self.encoder_learning_rate = encoder_learning_rate
 
     def get_decay_parameter_names(self, model: nn.Module) -> list[str]:
         """Return parameter names eligible for weight decay.
@@ -51,6 +93,80 @@ class DialectTrainer(Trainer):
             if not any(pattern.search(lowered) for pattern in _NO_DECAY_PATTERNS):
                 decay_names.append(name)
         return decay_names
+
+    def create_optimizer(self) -> torch.optim.Optimizer:
+        """Create SafeAdamW optimizer with optional differential encoder/head learning rates.
+
+        Returns:
+            Configured PyTorch optimizer instance.
+        """
+        if self.optimizer is not None:
+            return self.optimizer
+
+        opt_model = self.model
+        decay_parameters = set(self.get_decay_parameter_names(opt_model))
+        head_lr = float(self.args.learning_rate)
+        enc_lr = (
+            float(self.encoder_learning_rate) if self.encoder_learning_rate is not None else head_lr
+        )
+
+        enc_decay: list[nn.Parameter] = []
+        enc_nodecay: list[nn.Parameter] = []
+        head_decay: list[nn.Parameter] = []
+        head_nodecay: list[nn.Parameter] = []
+
+        for name, param in opt_model.named_parameters():
+            if not param.requires_grad:
+                continue
+            is_encoder = name.startswith("encoder.") or ".encoder." in name
+            has_decay = name in decay_parameters
+
+            if is_encoder and has_decay:
+                enc_decay.append(param)
+            elif is_encoder and not has_decay:
+                enc_nodecay.append(param)
+            elif not is_encoder and has_decay:
+                head_decay.append(param)
+            else:
+                head_nodecay.append(param)
+
+        param_groups: list[dict[str, Any]] = [
+            {
+                "params": enc_decay,
+                "lr": enc_lr,
+                "weight_decay": self.args.weight_decay,
+            },
+            {
+                "params": enc_nodecay,
+                "lr": enc_lr,
+                "weight_decay": 0.0,
+            },
+            {
+                "params": head_decay,
+                "lr": head_lr,
+                "weight_decay": self.args.weight_decay,
+            },
+            {
+                "params": head_nodecay,
+                "lr": head_lr,
+                "weight_decay": 0.0,
+            },
+        ]
+        param_groups = [group for group in param_groups if group["params"]]
+
+        _, optimizer_kwargs = self.get_optimizer_cls_and_kwargs(self.args, opt_model)
+        optimizer_kwargs.pop("lr", None)
+        self.optimizer = SafeAdamW(param_groups, lr=head_lr, **optimizer_kwargs)
+
+        logger.info(
+            "Initialized SafeAdamW optimizer "
+            "(encoder_lr=%.2e [%d tensors], head_lr=%.2e [%d tensors]).",
+            enc_lr,
+            len(enc_decay) + len(enc_nodecay),
+            head_lr,
+            len(head_decay) + len(head_nodecay),
+        )
+        return self.optimizer
 
 
 def train_dialect_model(config: ExperimentConfig) -> dict[str, Any]:
@@ -108,6 +224,10 @@ def train_dialect_model(config: ExperimentConfig) -> dict[str, Any]:
         sampling_rate=config.data.sampling_rate,
     )
 
+    encoder_lr = config.training.encoder_learning_rate
+    if encoder_lr is None and isinstance(model, ZipformerForAudioClassification):
+        encoder_lr = min(config.training.learning_rate, 1.5e-5)
+
     training_args = TrainingArguments(
         output_dir=config.training.output_dir,
         learning_rate=config.training.learning_rate,
@@ -116,6 +236,7 @@ def train_dialect_model(config: ExperimentConfig) -> dict[str, Any]:
         num_train_epochs=config.training.num_train_epochs,
         warmup_steps=config.training.warmup_ratio,
         weight_decay=config.training.weight_decay,
+        max_grad_norm=config.training.max_grad_norm,
         logging_steps=config.training.logging_steps,
         eval_strategy=config.training.eval_strategy,
         save_strategy=config.training.save_strategy,
@@ -138,6 +259,7 @@ def train_dialect_model(config: ExperimentConfig) -> dict[str, Any]:
         processing_class=feature_extractor,
         data_collator=data_collator,
         compute_metrics=compute_dialect_metrics,
+        encoder_learning_rate=encoder_lr,
     )
 
     logger.info("Starting training...")
